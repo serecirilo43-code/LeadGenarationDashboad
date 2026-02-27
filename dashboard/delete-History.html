@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Delete History — Lead Generation</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ═══════════════════ TOP BAR ═══════════════════ -->
+<header class="topbar">
+  <nav class="topnav">
+    <a href="dashboard.html" class="back-link">
+      <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9.707 16.707a1 1 0 01-1.414 0l-6-6a1 1 0 010-1.414l6-6a1 1 0 011.414 1.414L5.414 9H17a1 1 0 110 2H5.414l4.293 4.293a1 1 0 010 1.414z" clip-rule="evenodd"/></svg>
+      Back to Leads
+    </a>
+  </nav>
+</header>
+
+<!-- ═══════════════════ BODY ═══════════════════════ -->
+<div class="body-layout">
+  <main class="main">
+    <section class="table-section">
+
+      <div class="table-toolbar">
+        <div class="breadcrumb">
+          <span class="current">Delete History</span>
+          <span class="history-count-badge" id="historyCount">0 items</span>
+        </div>
+        <button class="btn-clear-all" id="clearAllBtn">
+          <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd"/></svg>
+          Clear All
+        </button>
+      </div>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Client Name</th>
+              <th class="col-phone">Phone Number</th>
+              <th class="col-email-col">Email</th>
+              <th class="col-status">Lead Status</th>
+              <th class="col-deleted-at">Deleted At</th>
+              <th class="col-actions">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="deletedTableBody"></tbody>
+        </table>
+
+        <div id="historyEmpty" class="empty-state" style="display:none;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+          </svg>
+          <p>No deleted leads in history.</p>
+        </div>
+      </div>
+
+    </section>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  // ─── Airtable config (same base as dashboard) ─────────────────────────
+  const AIRTABLE_TOKEN = 'YOUR_PAT_HERE';
+  const BASE_ID        = 'appNc7dQkFIq0dFFM';
+  const TABLE_ID       = 'tblS1keAU26CH08KJ';
+  const API_URL        = `https://api.airtable.com/v0/${BASE_ID}/${TABLE_ID}`;
+  const AT_HEADERS     = {
+    'Authorization': `Bearer ${AIRTABLE_TOKEN}`,
+    'Content-Type': 'application/json'
+  };
+
+  let deletedRows = JSON.parse(localStorage.getItem('deletedRows')) || [];
+
+  function esc(str) {
+    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;')
+                      .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function clientInitial(name) {
+    return (name || '?').trim()[0].toUpperCase();
+  }
+
+  function statusBadge(status) {
+    if (!status) return '<span class="lead-badge status-default">—</span>';
+    const map = {
+      'New':       'status-new',
+      'Contacted': 'status-contacted',
+      'Qualified': 'status-qualified',
+      'Quoted':    'status-quoted',
+      'Won':       'status-won',
+      'Lost':      'status-lost',
+    };
+    return `<span class="lead-badge ${map[status] || 'status-default'}">${esc(status)}</span>`;
+  }
+
+  function saveHistory() {
+    localStorage.setItem('deletedRows', JSON.stringify(deletedRows));
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._t);
+    t._t = setTimeout(() => t.classList.remove('show'), 2800);
+  }
+
+  function renderHistory() {
+    const tbody   = document.getElementById('deletedTableBody');
+    const empty   = document.getElementById('historyEmpty');
+    const countEl = document.getElementById('historyCount');
+
+    countEl.textContent = `${deletedRows.length} item${deletedRows.length !== 1 ? 's' : ''}`;
+
+    if (!deletedRows.length) {
+      tbody.innerHTML = '';
+      empty.style.display = 'flex';
+      return;
+    }
+    empty.style.display = 'none';
+
+    tbody.innerHTML = deletedRows.map((row, idx) => `
+      <tr>
+        <td>
+          <div class="client-cell">
+            <div class="client-av">${clientInitial(row.name)}</div>
+            <span class="client-name">${esc(row.name || '—')}</span>
+          </div>
+        </td>
+        <td class="col-phone">
+          ${row.phone
+            ? `<a href="tel:${esc(row.phone)}" class="cell-link">${esc(row.phone)}</a>`
+            : '<span class="cell-muted">—</span>'}
+        </td>
+        <td class="col-email-col">
+          ${row.email
+            ? `<a href="mailto:${esc(row.email)}" class="cell-link">${esc(row.email)}</a>`
+            : '<span class="cell-muted">—</span>'}
+        </td>
+        <td class="col-status">${statusBadge(row.leadStatus)}</td>
+        <td class="col-deleted-at">
+          <span class="deleted-at-label">${esc(row.deletedAt || '—')}</span>
+        </td>
+        <td class="col-actions">
+          <div class="row-actions">
+            <button class="action-recover" title="Recover to Airtable" id="recoverBtn-${idx}" onclick="recoverItem(${idx})">
+              <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clip-rule="evenodd"/></svg>
+            </button>
+            <button class="action-delete" title="Permanently delete" onclick="permanentDelete(${idx})">
+              <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd"/></svg>
+            </button>
+          </div>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  // ─── RECOVER: re-creates the record in Airtable ───────────────────────
+  async function recoverItem(idx) {
+    const row = deletedRows[idx];
+    if (!row) return;
+
+    const btn = document.getElementById(`recoverBtn-${idx}`);
+    if (btn) btn.disabled = true;
+
+    // Build fields to send back to Airtable
+    const fields = {};
+    if (row.name)            fields['Client Name']         = row.name;
+    if (row.phone)           fields['Phone Number']        = row.phone;
+    if (row.email)           fields['Email']               = row.email;
+    if (row.inquiry)         fields['Inquiry']             = row.inquiry;
+    if (row.inquiryDate)     fields['Inquiry Date']        = row.inquiryDate;
+    if (row.address)         fields['Adress']              = row.address;
+    if (row.leadSource)      fields['Lead Source']         = row.leadSource;
+    if (row.leadStatus)      fields['Lead Status']         = row.leadStatus;
+    if (row.propertyType)    fields['Property Type']       = row.propertyType;
+    if (row.quoteAmount !== '' && row.quoteAmount != null)
+                             fields['Quote Amount']        = parseFloat(row.quoteAmount) || 0;
+    if (row.propertyDetails) fields['Property Details']   = row.propertyDetails;
+
+    try {
+      const res = await fetch(API_URL, {
+        method:  'POST',
+        headers: AT_HEADERS,
+        body:    JSON.stringify({ fields })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+      deletedRows.splice(idx, 1);
+      saveHistory();
+      renderHistory();
+      showToast(`"${row.name}" recovered to Airtable`);
+    } catch (err) {
+      console.error('Recover error:', err);
+      showToast(`Failed to recover — check console for details`);
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  // ─── PERMANENT DELETE ──────────────────────────────────────────────────
+  function permanentDelete(idx) {
+    const row = deletedRows[idx];
+    if (!row) return;
+    deletedRows.splice(idx, 1);
+    saveHistory();
+    renderHistory();
+    showToast(`"${row.name}" permanently deleted from history`);
+  }
+
+  // ─── CLEAR ALL ────────────────────────────────────────────────────────
+  document.getElementById('clearAllBtn').addEventListener('click', function() {
+    if (!deletedRows.length) return;
+    if (confirm('Clear all delete history? This cannot be undone.')) {
+      deletedRows = [];
+      saveHistory();
+      renderHistory();
+      showToast('History cleared');
+    }
+  });
+
+  renderHistory();
+</script>
+
+</body>
+</html>
